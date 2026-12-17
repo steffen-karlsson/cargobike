@@ -671,7 +671,32 @@
 
 ## 11. Supply-chain advisories with documented ignores (deny policy)
 
-The CI deny job triaged 2026-11-15: every advisory either got the
+The CI deny job triaged 2026-12-17: three new advisories entered the
+RustSec DB (chrono's unmaintained status — its maintainer archived
+active development — and its ripples), plus three serde_json fixes and
+one url fix that PATCH-BUMPED IN RANGE (`serde_json` 1.0.151 → 1.0.157
+covers RUSTSEC-2026-0649/0650/0659 — the RawValue-from-Map skip, the
+stack-overflow on deep `Value` parse, the bool-map-key message; `url`
+2.5.8 → 2.5.9 covers RUSTSEC-2026-0592's nested-`blob:` origin
+overflow). The three that could not bump carry commented ignores in
+`deny.toml` with revisit conditions:
+
+- [ ] `RUSTSEC-2026-0543` (`chrono` unmaintained): pulled only by
+      octocrab 0.54; revisit with the next octocrab pin bump (an
+      octocrab release off chrono, or the provider's own jiff
+      migration).
+- [ ] `RUSTSEC-2026-0542` (`humantime` unmaintained — it wraps
+      chrono): humantime is a DIRECT dep the PRD's naming conventions
+      (§2a) mandate for durations; replacing it (jiff) is a PRD
+      approved-library decision, not a patch; revisit with the next
+      PRD Appendix A revision.
+- [ ] `RUSTSEC-2026-0620` (`curve25519-dalek` 4.x AVX-512 bug): only
+      the AVX-512 backend is affected — aarch64 (the deployment
+      target) uses the unaffected backends; the fix (5.1.0) is
+      out of range behind ed25519-dalek 2's ^4 pin; revisit with the
+      next octocrab pin bump.
+
+The earlier triage (2026-11-15): every advisory either got the
 patch-level bump (`tokio` AsyncFd unsound → 1.54, `rustls-webpki`
 distrusted-intermediates → 0.103.17, `webpki-roots` emSign root →
 1.0.12, `ctutils` constant-time → 0.4.4, `indicatif` 0.17 → 0.18 —
