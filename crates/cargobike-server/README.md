@@ -55,9 +55,16 @@ retry (the E2E proves the whole chain with a real
 provision persisted with the row (migration `0008`), served verbatim
 (the interpreter's purity rule makes the pinned one the honest
 answer, not a re-provision against a moved registry); it follows the
-row out on delete while F-114's event log stays. Pending work: the
-supersede chain's
-server side (the full SSRF set landed with F-117).
+row out on delete while F-114's event log stays. The supersede
+chain's server side is E2E-tested end to end
+(`tests/supersede_e2e.rs`): the registry's per-environment
+`concurrency` overrides the template's default on the compiled
+snapshot (the provision's precedence half, R11), the
+higher-versioned POST takes the lease over — the old release reads
+`Superseded`, its CR closed by the cleanup, the event log records
+the hand-over with the F-113 chain — and F-72's guard REJECTS a
+lower version with `ConcurrencyRejected` while the holder runs.
+The full SSRF set landed with F-117.
 
 ## Usage
 
@@ -131,6 +138,14 @@ CARGOBIKE_TEST_DATABASE_URL=postgres://... cargo test -p cargobike-server
 - `tests/retry_endpoint.rs` — the failed-release fork completing at the
   same ID (attempts' `fork_from` + the fork's own id), the `--new` copy
   with `retried_from`, the 409/404 guards.
+- `tests/supersede_e2e.rs` — the supersede chain over the HTTP API
+  (F-70/F-72/F-73): the registry's `concurrency: supersede` rides the
+  snapshot, the higher-versioned POST takes the lease over (the old
+  release `Superseded`, its CR closed, B's the open one, the event log
+  hash chain intact), and a LOWER version is REJECTED with
+  `ConcurrencyRejected` while the holder runs. Each test runs its own
+  APPLICATION — the per-(application, environment) lease row must
+  never cross between the binary's parallel tests.
 - `tests/webhook_receiver.rs` — signed deliveries end-to-end: the tag-push
   creating the release (the fail-closed skip on the ruleset-capable default),
   the closed-PR correlation waking a waiting release to `Completed`, the

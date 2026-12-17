@@ -404,6 +404,15 @@ pub(crate) async fn provision_snapshot_parts(
             ));
         };
         let mut staged = environment.env_inputs.clone();
+        // The registry's per-environment concurrency takes precedence
+        // over the template's default (F-31/F-70's server half, R11:
+        // the security-relevant settings are registry-only — without
+        // this override the registry's `concurrency` would be silently
+        // ignored on the server path).
+        if let Some(policy) = entry.concurrency {
+            environment.concurrency =
+                Some(cargobike_core::template::ConcurrencyPolicy::from(policy));
+        }
         // F-147's provision half: the per-environment format strings
         // resolve their placeholders here (the snapshot carries values,
         // not templates).

@@ -26,6 +26,25 @@
     with the hand-over (`superseded_by`; the deterministic child id
     joins replays). The services carry the DBOS handle + the cleanup
     ref, so the engine no longer needs the server to cancel.
+  - [x] The supersede chain's SERVER side: the provision's
+    precedence half — the registry's per-environment `concurrency`
+    (F-31/F-70, R11: security-relevant settings are registry-only)
+    now OVERRIDES the template's default on the compiled snapshot
+    (`From<ConcurrencyValue> for ConcurrencyPolicy` in core; without
+    it the registry's value was silently ignored on the server path,
+    the engine's tests having driven the policy through the
+    template's own field). The chain's E2E over the HTTP API
+    (`tests/supersede_e2e.rs`): A parks at its merge wait holding the
+    lease, the higher-versioned B POSTs after — the registry's
+    `concurrency: supersede` rides B's snapshot — A reads `Superseded`
+    with its CR closed by the cleanup and B's own CR the single open
+    one, A's event log records the `environment-superseded` terminal
+    with the F-113 hash chain re-verifying, and the superseded
+    release's F-105 snapshot stays inspectable. F-72's guard over the
+    API: a LOWER version POSTed while the higher holds is REJECTED,
+    not a supersede — the create answers 202 (the refusal is the
+    lease's, not the API's) and the release fails
+    `ConcurrencyRejected` while the holder stays Running.
   - [x] The provider instances build from the config
     (`GithubProvider::new_with_api_url`; the App's identity + a pinned
     `installation_id`; extension-served providers log and skip until the

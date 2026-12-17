@@ -115,6 +115,20 @@ pub enum ConcurrencyPolicy {
     Reject,
 }
 
+impl From<crate::config::ConcurrencyValue> for ConcurrencyPolicy {
+    /// The registry's per-environment `ConcurrencyValue` to the
+    /// snapshot's policy — the provision's precedence half (R11: the
+    /// security-relevant settings are registry-only, so the registry
+    /// entry overrides the template's default).
+    fn from(value: crate::config::ConcurrencyValue) -> Self {
+        match value {
+            crate::config::ConcurrencyValue::Supersede => Self::Supersede,
+            crate::config::ConcurrencyValue::Queue => Self::Queue,
+            crate::config::ConcurrencyValue::Reject => Self::Reject,
+        }
+    }
+}
+
 /// One step in a sequence .
 ///
 /// Exactly one of [`StepSpec::uses`], [`StepSpec::wait`], or
