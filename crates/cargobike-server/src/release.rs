@@ -12,6 +12,19 @@ use uuid::Uuid;
 
 use crate::db::RepositoryError;
 
+/// The create's insert payload: the document, the pinned snapshot
+/// (F-105 — served verbatim by `GET …/snapshot`), and the row's
+/// identity columns.
+pub struct NewRelease<'a> {
+    pub document: &'a serde_json::Value,
+    pub snapshot: &'a serde_json::Value,
+    pub id: Uuid,
+    pub application: &'a str,
+    pub version: &'a str,
+    pub phase: &'a str,
+    pub created_at: sqlx::types::time::OffsetDateTime,
+}
+
 /// The SQL access for releases; JSONB documents + indexed columns.
 pub struct ReleaseRepository {
     pool: PgPool,
@@ -54,30 +67,41 @@ impl ReleaseRepository {
         &self.pool
     }
 
-    /// Inserts when no non-terminal release for (the application, version)
-    /// exists ; `Ok(Some(the existing))` names the active duplicate —
-    /// the HTTP layer answers 200 with it; a fresh row answers 202.
+    /// The release's pinned snapshot (F-105): the create-time
+    /// provision result, persisted verbatim. `Ok(None)` is a row the
+    /// persistence never reached (created before it existed) — the
+    /// endpoint answers its own not-found for that.
+    pub async fn snapshot(&self, id: Uuid) -> Result<Option<serde_json::Value>, RepositoryError> {
+        let snapshot: Option<Option<serde_json::Value>> =
+            sqlx::query_scalar("SELECT snapshot FROM releases WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|error| RepositoryError::Internal(error.to_string()))?;
+        Ok(snapshot.flatten())
+    }
+
+    /// Inserts when no non-terminal release for (the application,
+    /// version) exists ; `Ok(Some(the existing))` names the active
+    /// duplicate — the HTTP layer answers 200 with it; a fresh row
+    /// answers 202. The pinned snapshot (F-105) rides the row.
     pub async fn create(
         &self,
-        document: &serde_json::Value,
-        id: Uuid,
-        application: &str,
-        version: &str,
-        phase: &str,
-        created_at: sqlx::types::time::OffsetDateTime,
+        new: NewRelease<'_>,
     ) -> Result<Option<serde_json::Value>, RepositoryError> {
         let inserted = sqlx::query(
             "INSERT INTO releases (id, application, version, phase, terminal, \
-             resource_version, created_at, updated_at, document) \
-             VALUES ($1, $2, $3, $4, FALSE, 1, $5, $5, $6) \
+             resource_version, created_at, updated_at, document, snapshot) \
+             VALUES ($1, $2, $3, $4, FALSE, 1, $5, $5, $6, $7) \
              ON CONFLICT (application, version) WHERE NOT terminal DO NOTHING",
         )
-        .bind(id)
-        .bind(application)
-        .bind(version)
-        .bind(phase)
-        .bind(created_at)
-        .bind(document)
+        .bind(new.id)
+        .bind(new.application)
+        .bind(new.version)
+        .bind(new.phase)
+        .bind(new.created_at)
+        .bind(new.document)
+        .bind(new.snapshot)
         .execute(&self.pool)
         .await
         .map_err(|error| RepositoryError::Internal(error.to_string()))?;
@@ -85,7 +109,7 @@ impl ReleaseRepository {
             return Ok(None);
         }
         let existing = self
-            .fetch_row(&application_owned(application), version)
+            .fetch_row(&application_owned(new.application), new.version)
             .await?
             .map(|row| row.into_json())
             .ok_or(dedup_lost())?;
@@ -925,9 +949,28 @@ pub(crate) async fn create_release_row(
             "environments": provisions,
         },
     });
+    // F-105: the pinned snapshot persists with the row — the
+    // endpoint serves what the interpreter executes (the purity rule
+    // makes the pinned one the honest answer).
+    let pinned = serde_json::to_value(&snapshot).map_err(|failure| {
+        crate::http::errors::ApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            crate::http::errors::INTERNAL_ERROR,
+            "internal-error",
+            format!("the snapshot refused to serialise: {failure}"),
+        )
+    })?;
     let existing = parts
         .releases
-        .create(&document, id, application, version, "Pending", now)
+        .create(NewRelease {
+            document: &document,
+            snapshot: &pinned,
+            id,
+            application,
+            version,
+            phase: "Pending",
+            created_at: now,
+        })
         .await
         .map_err(repository_to_api)?;
     if let Some(existing_json) = existing {

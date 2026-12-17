@@ -83,6 +83,13 @@ async fn test_server() -> Option<(String, Arc<cargobike_engine::mock::MockProvid
         .expect("hash the second approver key")
         .to_string();
 
+    // A key with NO read grant (the snapshot endpoint's 403).
+    let narrow_presented = "cbk_test_narrow_secret";
+    let narrow_hash = argon2::Argon2::default()
+        .hash_password(narrow_presented.as_bytes(), &salt)
+        .expect("hash the narrow key")
+        .to_string();
+
     let dir = std::env::temp_dir();
     let scratch = dir
         .join(format!("cb-authed-mock-{port}"))
@@ -138,7 +145,7 @@ environments:
              database:\n  url: \"{url}\"\n  dbos_schema: \"cbtest-{port}\"\n\n\
              leader_election:\n  enabled: false\n\n\
              templates:\n  directory: {templates_display}\n\n\
-             auth:\n  api_keys:\n    - name: test-key\n      hash: \"{hash}\"\n      grants: [release:create, release:read, release:cancel, release:delete, release:approve]\n    - name: approver-key\n      hash: \"{approver_hash}\"\n      grants: [release:read, release:approve]\n    - name: second-approver-key\n      hash: \"{second_hash}\"\n      grants: [release:read, release:approve]\n\n\
+             auth:\n  api_keys:\n    - name: test-key\n      hash: \"{hash}\"\n      grants: [release:create, release:read, release:cancel, release:delete, release:approve]\n    - name: approver-key\n      hash: \"{approver_hash}\"\n      grants: [release:read, release:approve]\n    - name: second-approver-key\n      hash: \"{second_hash}\"\n      grants: [release:read, release:approve]\n    - name: narrow-key\n      hash: \"{narrow_hash}\"\n      grants: [release:create]\n\n\
              applications:\n  - name: my-service\n    source:\n      provider: github\n      id: \"123456\"\n    template: service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        repo:\n          provider: github\n          id: \"42\"\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n  - name: keyed-service\n    source:\n      provider: github\n      id: \"654321\"\n    template: service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        repo:\n          provider: github\n          id: \"42\"\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n        change_request:\n          title: \"The keyed release {{version}}\"\n          labels: [keyed]\n          draft: true\n  - name: approval-service\n    source:\n      provider: github\n      id: \"222333\"\n    template: approval-service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        repo:\n          provider: github\n          id: \"42\"\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n        approval:\n          required: 2\n          allow_machine_approvers: true\n          approvers:\n            - api_key: approver-key\n            - api_key: second-approver-key\n  - name: self-approval-service\n    source:\n      provider: github\n      id: \"444555\"\n    template: approval-service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        repo:\n          provider: github\n          id: \"42\"\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n        approval:\n          required: 1\n          allow_machine_approvers: true\n          approvers:\n            - api_key: test-key\n  - name: bare-service\n    source:\n      provider: github\n      id: \"777888\"\n    template: service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n  - name: paused-service\n    paused:\n      reason: freezing deploys for the audit\n    source:\n      provider: github\n      id: \"111222\"\n    template: service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        repo:\n          provider: github\n          id: \"42\"\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n  - name: env-paused-service\n    source:\n      provider: github\n      id: \"333444\"\n    template: service@1\n    releasers:\n      - api_key: test-key\n    environments:\n      preview:\n        paused:\n          reason: the canary burn\n        repo:\n          provider: github\n          id: \"42\"\n        edits:\n          - file: apps/stage/manifest.yaml\n            field: image.tag\n"
         ),
     )
@@ -261,6 +268,61 @@ async fn test_authed_release_lifecycle() {
             .is_some_and(|detail| detail.contains("ci.sha")),
         "the refusal names the annotation: {structured_body}"
     );
+
+    // F-105: the pinned snapshot — the resolved template and the
+    // registry's inputs, persisted at create and served verbatim.
+    // The identity fields tie the snapshot to THIS release; the step
+    // type versions are the interpreter's pinning; the content hash is
+    // the canonical sha256 over the served body.
+    let response = client
+        .get(format!("{base}/api/v1/releases/{id}/snapshot"))
+        .header(auth_header.0, auth_header.1.clone())
+        .send()
+        .await
+        .expect("http");
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    let served: serde_json::Value = response.json().await.expect("snapshot json");
+    assert_eq!(
+        served["template"]["name"], "service",
+        "the snapshot: {served}"
+    );
+    assert_eq!(served["template"]["version"], "1");
+    assert_eq!(served["release"]["id"], id);
+    assert_eq!(served["release"]["application"], "my-service");
+    assert_eq!(served["release"]["version"], version_a);
+    assert!(
+        served["content_hash"]
+            .as_str()
+            .is_some_and(|hash| hash.starts_with("sha256:")),
+        "the content hash is the canonical digest: {served}"
+    );
+    assert!(
+        served["step_type_versions"]
+            .as_object()
+            .is_some_and(|versions| versions.contains_key("builtin/commit-files")),
+        "the snapshot pins the template's step types: {served}"
+    );
+    // The grant guard: reading the snapshot is `release:read` too.
+    let refused = client
+        .get(format!("{base}/api/v1/releases/{id}/snapshot"))
+        .header("Authorization", "Bearer cbk_test_narrow_secret")
+        .send()
+        .await
+        .expect("http");
+    assert_eq!(refused.status(), reqwest::StatusCode::FORBIDDEN);
+    let refused_body: serde_json::Value = refused.json().await.expect("problem body");
+    assert_eq!(refused_body["code"], "ForbiddenResource");
+    // An unknown release: 404 with the vocabulary.
+    let missing = uuid::Uuid::new_v4();
+    let response = client
+        .get(format!("{base}/api/v1/releases/{missing}/snapshot"))
+        .header(auth_header.0, auth_header.1.clone())
+        .send()
+        .await
+        .expect("http");
+    assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
+    let body: serde_json::Value = response.json().await.expect("problem body");
+    assert_eq!(body["code"], "ReleaseNotFound");
 
     // Duplicate create answers 200 with the existing release (the same
     // id); the interpreter started after the 202, so the release is
@@ -598,6 +660,15 @@ async fn test_authed_release_lifecycle() {
     assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
     let body: serde_json::Value = response.json().await.expect("problem body");
     assert_eq!(body["code"], "ReleaseNotFound");
+    // The snapshot follows the row out (F-114's retention keeps the
+    // EVENT log; the pinned snapshot is the row's own).
+    let response = client
+        .get(format!("{base}/api/v1/releases/{id}/snapshot"))
+        .header(auth_header.0, auth_header.1.clone())
+        .send()
+        .await
+        .expect("http");
+    assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
 
     // The keyed release's row goes too — then the same key provisions
     // fresh (the key's mapping followed the row out via the cascade).

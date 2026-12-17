@@ -114,6 +114,18 @@
     `hash`/`prev` so a reader re-verifies the chain (both E2Es do:
     the engine supersede test and the authed lifecycle recompute the
     hashes).
+  - F-105 (the snapshot half): `GET /api/v1/releases/{id}/snapshot`
+    — the create-time provision PERSISTED with the row (migration
+    `0008` adds the `snapshot` JSONB; the create core binds its
+    serialised `ReleaseSnapshot`) and served verbatim under
+    `release:read`. The purity rule (the interpreter is a function of
+    the snapshot) is what makes serving the PINNED one the honest
+    answer — not a re-provision against a registry that may have
+    moved since; the endpoint follows the row out on delete while
+    F-114's event log stays (the E2E proves both sides: the served
+    template/release identity/step-type pinning/content hash, the
+    403 without `release:read`, the 404s for unknown and deleted
+    releases).
   - F-102: `GET /api/v1/releases/{id}/watch` — SSE over the same
     table (a 250ms poll; `Last-Event-ID` resumes at the break, each
     frame's `id:` is the sequence, `event:` the kind), closing once

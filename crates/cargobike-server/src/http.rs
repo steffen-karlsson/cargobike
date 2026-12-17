@@ -71,6 +71,7 @@ pub fn api_router(state: Arc<AppState>) -> Router<()> {
         .route("/api/v1/releases/{id}/cancel", post(cancel_release))
         .route("/api/v1/releases/{id}/approvals", post(post_approval))
         .route("/api/v1/releases/{id}/events", get(list_events))
+        .route("/api/v1/releases/{id}/snapshot", get(get_release_snapshot))
         .route("/api/v1/releases/{id}/watch", get(watch_release))
         .route("/api/v1/releases/{id}/retry", post(retry_release))
         .route("/api/v1/whoami", get(whoami))
@@ -860,6 +861,36 @@ async fn get_release(
     }
     let document = state.releases.get(&id).await.map_err(repository_to_api)?;
     Ok(axum::Json(document))
+}
+
+/// The release's pinned snapshot (F-105): the resolved template and
+/// the registry's supplied inputs, persisted at create and served
+/// verbatim — the interpreter's purity rule (the body is a function of
+/// the snapshot) is what makes the PINNED one the honest answer, not a
+/// re-provision against a registry that may have moved since.
+async fn get_release_snapshot(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(caller): axum::Extension<crate::auth::AuthedCaller>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    use crate::http::errors;
+    if !caller.has_grant("release:read") {
+        return Err(ApiError::forbidden("The `release:read` grant is required."));
+    }
+    let snapshot = state
+        .releases
+        .snapshot(id)
+        .await
+        .map_err(repository_to_api)?;
+    let Some(snapshot) = snapshot else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            errors::RELEASE_NOT_FOUND,
+            "release-not-found",
+            format!("The release `{id}` carries no persisted snapshot."),
+        ));
+    };
+    Ok(axum::Json(snapshot))
 }
 
 /// Terminal-only delete ; event log retained .
