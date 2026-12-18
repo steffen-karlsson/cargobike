@@ -525,12 +525,18 @@ dependencies = [
 [[package]]
 name = "cargobike-api"
 version = "0.1.0"
+dependencies = [
+ "cargobike-core",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "cargobike-cli"
 version = "0.1.0"
 dependencies = [
  "assert_cmd",
+ "cargobike-api",
  "cargobike-core",
  "cargobike-provider-github",
  "clap",
@@ -646,6 +652,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "cargobike-api",
  "cargobike-core",
  "cargobike-engine",
  "cargobike-provider-github",

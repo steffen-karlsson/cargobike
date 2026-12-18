@@ -31,12 +31,17 @@ pub enum CallError {
     /// The HTTP machinery refused (TLS, DNS, timeout).
     #[error("{0}")]
     Transport(String),
-    /// The server answered a problem details document (RFC 9457).
+    /// The server answered a problem details document (RFC 9457,
+    /// typed through the api crate's `ProblemDetails` — the wire's
+    /// one error shape, G-9).
     #[error("the server refused: {status} {title} {detail}")]
     Refused {
         status: u16,
         title: String,
         detail: String,
+        /// The problem's vocabulary `code` (§10.2) — carried for the
+        /// callers that branch on it (the message keeps its shape).
+        code: String,
     },
     /// The bearer is not valid (401 specifically).
     #[error("{0}")]
@@ -119,28 +124,28 @@ impl Client {
         let text = response.text().await.unwrap_or_default();
         let body: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         if status.as_u16() >= 400 {
-            let title = body
-                .get("title")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let detail = body
-                .get("detail")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let refused = CallError::Refused {
-                status: status.as_u16(),
-                title,
-                detail: if detail.is_empty() {
+            // The wire's one error shape (G-9): typed, not a pointer
+            // walk. A NON-problem answer (a proxy's error page, an
+            // empty body) keeps the raw-text fallback — the refusal
+            // must still surface, never a silent skip.
+            let problem: Option<cargobike_api::ProblemDetails> = serde_json::from_str(&text).ok();
+            let (title, detail, code) = match problem {
+                Some(problem) => (problem.title, problem.detail, problem.code),
+                None => (
+                    String::new(),
                     if text.is_empty() {
                         format!("{status}")
                     } else {
-                        text
-                    }
-                } else {
-                    detail
-                },
+                        text.clone()
+                    },
+                    String::new(),
+                ),
+            };
+            let refused = CallError::Refused {
+                status: status.as_u16(),
+                title,
+                detail,
+                code,
             };
             return Err(if status.as_u16() == 401 {
                 CallError::Unauthorized(format!("the server did not accept the token ({refused})"))

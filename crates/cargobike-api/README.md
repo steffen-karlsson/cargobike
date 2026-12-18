@@ -21,25 +21,46 @@ client side sits behind a cargo feature.
 
 ## Status
 
-**Stub.** Today the crate contains only its module documentation. The server
-and CLI hand-roll the JSON shapes (release documents, problem details,
-cursor pages); the projects' phase audit
-([`docs/TODO-phase-audit.md`](../../docs/TODO-phase-audit.md)) itemises what
-moves here first (release document bundle, error-code vocabulary constants,
-conceptual `clientconfig`/`whoami` types used by both processes).
+The first batch has landed (audit §12): the error-code vocabulary
+(`codes` — §10.2's HTTP table plus F-8's release codes re-exported
+from core, the engine's own writes) and the RFC 9457 problem
+document (`ProblemDetails` — G-9's `{type, title, status, detail,
+instance, code}` shape, the server serialising it and the CLI
+parsing it typed). The remaining shapes move one-batch-per-need (the
+§16 rule-12 test: a shape is ready when a second process parses it):
+`CreateReleaseRequest`, the release document bundle,
+`whoami`/`clientconfig`, the OpenAPI surface, the typed client —
+tracked in [`docs/TODO-phase-audit.md`](../../docs/TODO-phase-audit.md) §12.
 
 ## Usage
 
-Not usable yet. The planned shape:
+The vocabulary and the problem document (both directions — the
+server builds, any client reads):
 
 ```rust
-use cargobike_api::dto::{CreateReleaseRequest, ReleaseDocument};
+use cargobike_api::codes;
+use cargobike_api::ProblemDetails;
 
-let request = CreateReleaseRequest {
- application: "my-service".into,
- version: "1.2.3".into,
-};
-let release: ReleaseDocument = client.create_release(&request).await?;
+// The server's refusal (its `IntoResponse` serialises this).
+let problem = ProblemDetails::new(
+    404,
+    codes::RELEASE_NOT_FOUND,
+    "release-not-found",
+    "The release `x` was not found.",
+);
+assert_eq!(problem.code, "ReleaseNotFound");
+
+// The CLI's read side.
+let served = r#"{
+    "type": "https://cargobike.dev/errors/release-not-found",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "The release `x` was not found.",
+    "instance": "",
+    "code": "ReleaseNotFound"
+}"#;
+let parsed: ProblemDetails = serde_json::from_str(served).expect("the wire shape");
+assert_eq!(parsed.code, codes::RELEASE_NOT_FOUND);
 ```
 
 ## Tests

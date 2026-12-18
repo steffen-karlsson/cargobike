@@ -47,9 +47,12 @@ The engine runs its full release reach: the interpreter writes the
 release's status at every boundary (attempt, running, waiting, the CR
 reference + the correlation stamp, each terminal phase and the rollup)
 via the `status` store, and the server's boot consumes the same services.
-Known gaps (tracked in [`docs/TODO-phase-audit.md`](../../docs/TODO-phase-audit.md)):
-the queue-wake sends, the supersede chain's cancel-and-cleanup half, the
-production signal seam's ETag/GraphQL batching, and the full SSRF guard.
+The once-listed gaps have all landed — the queue-wake sends (F-71), the
+supersede chain's cancel-and-cleanup half, the production signal seam's
+ETag/GraphQL batching (F-69), and the full SSRF guard (F-117); see
+[`docs/TODO-phase-audit.md`](../../docs/TODO-phase-audit.md) — its only
+open boxes are the supply-chain ignores' upstream-bound revisit
+conditions.
 
 ## Usage
 

@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 cargobike-core = { path = "../cargobike-core" }
+cargobike-api = { path = "../cargobike-api" }
 cargobike-engine = { path = "../cargobike-engine" }
 cargobike-provider-github = { path = "../cargobike-provider-github" }
 dbos = { workspace = true }

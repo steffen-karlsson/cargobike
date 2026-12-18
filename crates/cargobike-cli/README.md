@@ -15,7 +15,7 @@ Components:
 | Module | Contents |
 |---|---|
 | `config` | The CLI config file (`CARGOBIKE_CONFIG`, default `~/.config/cargobike/config.yaml` or `$XDG_CONFIG_HOME/cargobike/config.yaml`): contexts, auth types (`none`, `api-key`, `exec`, `github-actions`), `ca_file`, `defaults.output`; the `http://` refusal rule (`--allow-http` override) and the precedence walk |
-| `client` | `reqwest`-backed API caller: bearer per auth shape, RFC 9457 error surfacing, exit-code mapping (10 auth / 11 unreachable / 12 invalid response) |
+| `client` | `reqwest`-backed API caller: bearer per auth shape, RFC 9457 error surfacing — typed through `cargobike_api::ProblemDetails` (the wire's one error shape, G-9; the `Refused` error carries the vocabulary `code` for branching callers, a non-problem answer keeps the raw-text fallback), exit-code mapping (10 auth / 11 unreachable / 12 invalid response) |
 | `ci` | GitHub Actions auto-detection: `GITHUB_REPOSITORY`/`GITHUB_SHA`/`GITHUB_RUN_ID` context struct, the OIDC request environment, the audience resolution (`--audience` > `CARGOBIKE_AUDIENCE` > `cargobike`), and the ID-token exchange (`ACTIONS_ID_TOKEN_REQUEST_URL?audience=…` with the request token as bearer) |
 | `application list` (main) | `GET /api/v1/applications`: the registered applications with their F-10 availability — table `name  template  available|unavailable: reason`, or the whole body as JSON/YAML |
 | `render` | Output rendering: table rows (`metadata.id`, `spec.application`, `spec.version`, `status.phase`) or full documents as JSON/YAML |

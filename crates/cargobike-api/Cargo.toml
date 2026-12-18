@@ -7,5 +7,10 @@ license.workspace = true
 description = "Cargobike API DTOs, OpenAPI surface and typed client"
 publish = false
 
+[dependencies]
+cargobike-core = { path = "../cargobike-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
 [lints]
 workspace = true

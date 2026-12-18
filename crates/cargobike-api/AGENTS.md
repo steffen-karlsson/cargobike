@@ -16,9 +16,13 @@ Crate-specific how-to; project-wide rules in the root
 - DTOs serialise as the API documents them: `serde(rename_all)` choices must
  match the PRD's API examples (§12, §10.2) and the naming conventions /
  (snake_case keys, kebab-case enum values).
-- Error-code vocabulary constants eventually move here (the server currently
- keeps a survival subset in `http/errors.rs`); until then do not fork the
- vocabulary — import or extend the existing one.
+- The error-code vocabulary has moved here (`codes`; the server's
+  `http/errors.rs` re-exports). New codes join `codes.rs` with their §10.2
+  or F-8 anchor — never a per-crate constant, and never a duplicate value:
+  the release-level codes stay in `core::error` (the engine writes them
+  into documents) and are RE-EXPORTED, with the shared §10.2 = F-8 codes
+  (`VersionNotVerified`, `ConcurrencyRejected`, `ChangeRequestModified`)
+  owned by core once.
 
 ## How to test
 

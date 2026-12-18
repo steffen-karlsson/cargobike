@@ -6,21 +6,17 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::Response;
-use serde_json::json;
 
-/// HTTP error codes lives in the api crate's vocabulary later;
-/// the server's survival constants here are the subset routes raise.
-pub const RELEASE_NOT_FOUND: &str = "ReleaseNotFound";
-pub const INTERNAL_ERROR: &str = "InternalError";
-pub const INVALID_REQUEST: &str = "InvalidRequest";
-pub const STATE_CONFLICT: &str = "StateConflict";
-pub const TEMPLATE_NOT_FOUND: &str = "TemplateNotFound";
-pub const VERSION_NOT_VERIFIED: &str = "VersionNotVerified";
-pub const PROVIDER_NOT_FOUND: &str = "ProviderNotFound";
-pub const WEBHOOK_UNTRUSTED: &str = "WebhookUntrusted";
-pub const APPROVAL_FORBIDDEN: &str = "ApprovalForbidden";
+// The error-code vocabulary's ONE home (§16's ordering rule 12): the
+// api crate owns the constants and the RFC 9457 shape; the server
+// re-exports so the routes' call sites read locally.
+use cargobike_api::ProblemDetails;
+pub use cargobike_api::codes::{
+    APPROVAL_FORBIDDEN, FORBIDDEN_RESOURCE, INTERNAL_ERROR, INVALID_REQUEST, PROVIDER_NOT_FOUND,
+    RELEASE_NOT_FOUND, STATE_CONFLICT, TEMPLATE_NOT_FOUND, VERSION_NOT_VERIFIED, WEBHOOK_UNTRUSTED,
+};
+
 const CANONICAL_FORBIDDEN_SLUG: &str = "forbidden-resource";
-const FORBIDDEN_RESOURCE: &str = "ForbiddenResource";
 
 /// An API error with the RFC 9457 shape baked in .
 #[derive(Debug)]
@@ -54,15 +50,8 @@ impl ApiError {
 
 impl axum::response::IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let body = json!({
-            "type": format!("https://cargobike.dev/errors/{}", self.slug),
-            "title": self.status.canonical_reason().unwrap_or("Error"),
-            "status": self.status.as_u16(),
-            "detail": self.detail,
-            "instance": "",
-            "code": self.code,
-        });
-        (self.status, Json(body)).into_response()
+        let problem = ProblemDetails::new(self.status.as_u16(), self.code, self.slug, self.detail);
+        (self.status, Json(problem)).into_response()
     }
 }
 

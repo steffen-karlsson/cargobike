@@ -744,3 +744,44 @@ in `deny.toml`. The three ignores carry revisit conditions:
 - [ ] `RUSTSEC-2024-0449` (`unsafe-libyaml` unmaintained): the PRD's
       approved YAML parser `serde_yaml_ng` builds on it; migrating to a
       safe-Rust parser (saphyr) is a project decision, not a patch.
+
+## 12. The `cargobike-api` crate: PRD §16 rule 12's DTO home was a stub
+
+The PRD's sequencing guidance (§16 rule 12) puts the shapes that
+cross the server/CLI boundary in `cargobike-api` — "without an
+explicit task, DTOs are defined ad hoc in the server and CLI, risking
+duplication" — and the crate stayed a stub while exactly that
+happened: the RFC 9457 problem document hand-built in the server's
+`http::errors`, its title/detail pointer-parsed in the CLI's
+`client.rs`, the error-code vocabulary forked three ways (the
+server's constants, `core::error`'s release codes, the CLI discarding
+the `code` member entirely). The api README even pointed at "the
+phase audit itemises what moves here first" — an itemisation this
+audit never had.
+
+- [x] Batch 1 — the vocabulary and the problem document (the shapes
+      the CLI parses TODAY): `cargobike_api::codes` (§10.2's HTTP
+      table + F-8's release codes re-exported from core — the engine
+      writes them into documents, so core owns the constants and the
+      module is the boundary's single importable home; the shared
+      codes `VersionNotVerified`/`ConcurrencyRejected`/
+      `ChangeRequestModified` are the SAME codes in both tables by
+      design) and `cargobike_api::ProblemDetails` (G-9's RFC 9457
+      document + the `code` extension, a builder whose output IS
+      §10.2's example, serde round-trips pinned). The server's
+      `http::errors` re-exports the constants (every call site
+      unchanged) and `IntoResponse` serialises the DTO — the wire is
+      byte-identical (the authed lifecycle's problem asserts all
+      still verify). The CLI's refusal parse is TYPED: the `Refused`
+      error carries the vocabulary `code` (kept for branching callers;
+      the stderr message keeps its shape), and a non-problem answer
+      (a proxy's error page) keeps the raw-text fallback — never a
+      silent skip.
+- [ ] The remaining shapes move one-batch-per-need (the rule 12 test:
+      a shape is READY to move when a second process parses it):
+      `CreateReleaseRequest` (the server's body parse and the CLI's
+      `create` send are the same `{application, version, annotations}`
+      by convention today), the release document bundle (the CLI's
+      render reads it with pointers), `whoami`/`clientconfig` (the
+      CLI consumes neither yet), the OpenAPI surface (§5.9), and the
+      typed client behind a feature.
