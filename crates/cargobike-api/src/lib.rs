@@ -13,6 +13,8 @@
 //! prevent.
 
 pub mod codes;
+pub mod dto;
 pub mod problem;
 
+pub use dto::{CreateReleaseRequest, CreateRequestProblem};
 pub use problem::ProblemDetails;

@@ -549,15 +549,21 @@ async fn release_verb(
             // F-84's untrusted half: the Actions environment's CI
             // facts ride the body as annotations (the server's
             // verified claims stay the authority; `metadata.annotations`
-            // is the only thing these can become).
-            let body = match ci::CiContext::from_environment() {
-                Some(context) => serde_json::json!({
-                    "application": application,
-                    "version": version,
-                    "annotations": context.annotations(),
-                }),
-                None => serde_json::json!({ "application": application, "version": version }),
+            // is the only thing these can become). The body's ONE shape
+            // is the api crate's DTO (§16 rule 12) — serialised, not
+            // hand-built.
+            let request = cargobike_api::CreateReleaseRequest {
+                application: application.to_owned(),
+                version: version.to_owned(),
+                annotations: ci::CiContext::from_environment().map(|context| context.annotations()),
+                sha: None,
             };
+            let body = serde_json::to_value(&request).map_err(|failure| {
+                (
+                    12,
+                    format!("the create body refused to serialise: {failure}"),
+                )
+            })?;
             let document = client.post_json(&url, body).await.map_err(call_failure)?;
             let rendered = render::documents(output, &document)
                 .map_err(|failure| (12, failure.to_string()))?;

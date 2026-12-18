@@ -21,14 +21,16 @@ client side sits behind a cargo feature.
 
 ## Status
 
-The first batch has landed (audit §12): the error-code vocabulary
+Batches 1–2 have landed (audit §12): the error-code vocabulary
 (`codes` — §10.2's HTTP table plus F-8's release codes re-exported
-from core, the engine's own writes) and the RFC 9457 problem
-document (`ProblemDetails` — G-9's `{type, title, status, detail,
-instance, code}` shape, the server serialising it and the CLI
-parsing it typed). The remaining shapes move one-batch-per-need (the
-§16 rule-12 test: a shape is ready when a second process parses it):
-`CreateReleaseRequest`, the release document bundle,
+from core, the engine's own writes), the RFC 9457 problem document
+(`ProblemDetails` — G-9's `{type, title, status, detail, instance,
+code}` shape, the server serialising it and the CLI parsing it
+typed), and `CreateReleaseRequest` (`dto` — the create body's ONE
+shape: the parse with its canonical refusals on the server's side,
+the serialisation on the CLI's). The remaining shapes move
+one-batch-per-need (the §16 rule-12 test: a shape is ready when a
+second process parses it): the release document bundle,
 `whoami`/`clientconfig`, the OpenAPI surface, the typed client —
 tracked in [`docs/TODO-phase-audit.md`](../../docs/TODO-phase-audit.md) §12.
 

@@ -10,6 +10,11 @@ Crate-specific how-to; project-wide rules in the root
  same shape currently exists in another crate's module, the fix is to move
  it here and re-export; duplicating it "temporarily" is the bug the PRD's
  ordering rule 12 exists to prevent.
+- **The refusals move with the shape**: when a body can refuse, the
+ canonical refusals (their problem codes, slugs, and details) live in
+ the DTO's module as a problem enum building `ProblemDetails` — the
+ server maps the variant to its `ApiError`, never re-texts it. The
+ refusal texts are wire-stable: the server's E2Es pin them.
 - Dependency ceiling (A.14): `cargobike-core`, `serde`, `serde_json`,
  `utoipa` (when the OpenAPI work starts), and `reqwest` behind a feature for
  the typed client. Never `sqlx`/`dbos`/`wasmtime`/`axum`.

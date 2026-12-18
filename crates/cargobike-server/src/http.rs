@@ -233,70 +233,30 @@ async fn create_release(
         .map(str::trim)
         .filter(|key| !key.is_empty())
         .map(str::to_owned);
-    let application = body
-        .get("application")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::BAD_REQUEST,
-                crate::http::errors::INVALID_REQUEST,
-                "field-required",
-                "The field `application` is required.",
-            )
-        })?
-        .to_owned();
-    // F-84's untrusted half: caller-supplied annotations ride the
-    // body as a flat string map and land in `metadata.annotations`
-    // verbatim — nothing derives `status.ci` or actor facts from them
-    // (the verified claims are the authority). Anything else refuses.
-    let annotations: std::collections::BTreeMap<String, String> = match body.get("annotations") {
-        None | Some(serde_json::Value::Null) => Default::default(),
-        Some(serde_json::Value::Object(map)) => {
-            let mut parsed = std::collections::BTreeMap::new();
-            for (name, value) in map {
-                let Some(text) = value.as_str() else {
-                    return Err(ApiError::new(
-                        StatusCode::BAD_REQUEST,
-                        crate::http::errors::INVALID_REQUEST,
-                        "field-invalid",
-                        format!(
-                            "The annotation `{name}` must be a string (a flat string map; \
-                             structured values are not annotations)."
-                        ),
-                    ));
-                };
-                parsed.insert(name.clone(), text.to_owned());
-            }
-            parsed
-        }
-        Some(_) => {
-            return Err(ApiError::new(
-                StatusCode::BAD_REQUEST,
-                crate::http::errors::INVALID_REQUEST,
-                "field-invalid",
-                "The field `annotations` must be a flat string map.",
-            ));
-        }
-    };
-    let version = body
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::BAD_REQUEST,
-                crate::http::errors::INVALID_REQUEST,
-                "field-required",
-                "The field `version` is required.",
-            )
-        })?
-        .to_owned();
+    // §16's ordering rule 12: the body's ONE shape lives in the api
+    // crate — the parse and its canonical refusals too (the wire's
+    // problem documents byte-identical; the E2Es pin them).
+    let request = cargobike_api::CreateReleaseRequest::parse(&body).map_err(|problem| {
+        ApiError::new(
+            StatusCode::from_u16(problem.status()).unwrap_or(StatusCode::BAD_REQUEST),
+            problem.code(),
+            problem.slug(),
+            problem.detail(),
+        )
+    })?;
+    let application = request.application;
+    let version = request.version;
+    // F-84's untrusted half: the caller-supplied annotations land in
+    // `metadata.annotations` verbatim (the DTO's flat string map is
+    // the whole shape) — nothing derives `status.ci` or actor facts
+    // from them (the verified claims are the authority).
+    let annotations = request.annotations.unwrap_or_default();
 
     // An API-key create may supply the SHA the release is cut from
     // (F-95: no SHA rides the token, so the body's is verified
     // against the provider's tag object; the token's own claim — a
     // VERIFIED value — always wins over the body's).
-    let body_sha = body.get("sha").and_then(serde_json::Value::as_str);
-    let provenance_sha = caller.sha_claim.as_deref().or(body_sha);
+    let provenance_sha = caller.sha_claim.as_deref().or(request.sha.as_deref());
 
     let config = state.config.borrow().clone();
     let app = match crate::auth::authorize_create(&config, &caller, &application) {

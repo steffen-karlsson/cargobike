@@ -777,11 +777,21 @@ audit never had.
       the stderr message keeps its shape), and a non-problem answer
       (a proxy's error page) keeps the raw-text fallback — never a
       silent skip.
+- [x] Batch 2 — `CreateReleaseRequest`: the create body's ONE shape
+      (§12's `POST /api/v1/releases`, F-84/F-95/F-109). The DTO owns
+      the parse AND the canonical refusals
+      (`CreateRequestProblem` — the missing `application`/`version`
+      field-requireds, the structured-annotation refusal NAMING the
+      annotation, the non-map refusal; each variant building its
+      §10.2 problem). The server's handler is the parse plus a
+      four-arm mapping to `ApiError` — the wire byte-identical (the
+      authed lifecycle's annotation refusal and the oidc roundtrip's
+      SHA paths pin it). The CLI's `create` serialises the DTO (the
+      annotations ride the Actions context's map; no CI, no key —
+      `skip_serializing_if` keeps the optional fields off the wire).
 - [ ] The remaining shapes move one-batch-per-need (the rule 12 test:
-      a shape is READY to move when a second process parses it):
-      `CreateReleaseRequest` (the server's body parse and the CLI's
-      `create` send are the same `{application, version, annotations}`
-      by convention today), the release document bundle (the CLI's
-      render reads it with pointers), `whoami`/`clientconfig` (the
-      CLI consumes neither yet), the OpenAPI surface (§5.9), and the
-      typed client behind a feature.
+      a shape is READY to move when a second process parses it): the
+      release document bundle (the CLI's render reads it with
+      pointers), `whoami`/`clientconfig` (the CLI consumes neither
+      yet), the OpenAPI surface (§5.9), and the typed client behind a
+      feature.
